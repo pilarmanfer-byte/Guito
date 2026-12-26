@@ -53,7 +53,18 @@ const Sonido = (() => {
     },
     alternar() { callado = !callado; if (gen) gen.gain.value = callado ? 0 : .6; if (callado) window.speechSynthesis?.cancel(); },
     fx(n) { if (ac && ac.state === 'running' && !callado) FX[n]?.(ac.currentTime); },
-    musica(n) { if (tema !== n) { tema = n; paso = 0; prox = 0; } },
+    musica(n) {
+      if (tema === n) return;
+      tema = n; paso = 0; prox = 0;
+      // Suaviza el cambio entre temas para que no haya un corte brusco.
+      if (mus && ac) {
+        const t = ac.currentTime, nivel = mus.gain.value;
+        mus.gain.cancelScheduledValues(t);
+        mus.gain.setValueAtTime(nivel, t);
+        mus.gain.linearRampToValueAtTime(0, t + .18);
+        mus.gain.linearRampToValueAtTime(.16, t + .55);
+      }
+    },
     di(s) {
       const voz = voces[Idioma.actual]; if (callado || !ac) return;
       window.speechSynthesis?.cancel(); if (!voz) return;
