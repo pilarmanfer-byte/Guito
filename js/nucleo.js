@@ -11,6 +11,7 @@ const elige = a => a[Math.floor(Math.random() * a.length)];
 
 const lienzo = document.getElementById('c');
 const ctx = lienzo.getContext('2d');
+const TACTIL = matchMedia('(pointer: coarse)').matches;
 
 const G = {
   t: 0, n: 2, escena: null, trans: null, pausa: null, zonas: [],
@@ -34,11 +35,12 @@ const TECLAS = [
   { izq: ['ArrowLeft'], der: ['ArrowRight'], arr: ['ArrowUp'], aba: ['ArrowDown'], ok: ['Enter', 'NumpadEnter', 'Numpad0'], pod: ['KeyP', 'NumpadAdd'] }
 ];
 const Tec = { baja: new Set(), nueva: new Set() };
+const Toque = { puntos: new Map(), baja: new Set(), nueva: new Set() };
 function leer(mapas) {
   const r = {};
   for (const a of ['izq', 'der', 'arr', 'aba', 'ok', 'pod']) {
-    r[a] = mapas.some(m => m[a].some(k => Tec.baja.has(k)));
-    r[a + 'P'] = mapas.some(m => m[a].some(k => Tec.nueva.has(k)));
+    r[a] = mapas.some(m => m[a].some(k => Tec.baja.has(k) || Toque.baja.has(k)));
+    r[a + 'P'] = mapas.some(m => m[a].some(k => Tec.nueva.has(k) || Toque.nueva.has(k)));
   }
   return r;
 }
@@ -83,14 +85,48 @@ function aLogico(e) {
 lienzo.addEventListener('pointermove', e => { aLogico(e); Raton.movido = true; });
 lienzo.addEventListener('pointerdown', e => {
   aLogico(e); Raton.baja = true; Raton.movido = true; Sonido.despertar();
+  if (TACTIL) { lienzo.setPointerCapture?.(e.pointerId); Toque.puntos.set(e.pointerId, { x: Raton.x, y: Raton.y }); }
   if (G.trans) return;
   for (let i = G.zonas.length - 1; i >= 0; i--) {
     const z = G.zonas[i];
     if (Raton.x >= z.x && Raton.x <= z.x + z.w && Raton.y >= z.y && Raton.y <= z.y + z.h) { z.fn(); break; }
   }
 });
-addEventListener('pointerup', () => { Raton.baja = false; });
+addEventListener('pointermove', e => { if (Toque.puntos.has(e.pointerId)) { aLogico(e); Toque.puntos.set(e.pointerId, { x: Raton.x, y: Raton.y }); } });
+addEventListener('pointerup', e => { Raton.baja = false; Toque.puntos.delete(e.pointerId); });
+addEventListener('pointercancel', e => { Raton.baja = false; Toque.puntos.delete(e.pointerId); });
 const zona = (x, y, w, h, fn) => G.zonas.push({ x, y, w, h, fn });
+
+function actualizaControlesTactiles() {
+  const antes = Toque.baja, ahora = new Set();
+  if (TACTIL && G.escena?.esPartida && !G.pausa) for (const p of Toque.puntos.values()) {
+    if (p.y > 420 && p.x < 330) {
+      const dx = p.x - 155, dy = p.y - 555;
+      if (Math.hypot(dx, dy) < 125) {
+        if (dx < -24) ahora.add('ArrowLeft'); if (dx > 24) ahora.add('ArrowRight');
+        if (dy < -24) ahora.add('ArrowUp'); if (dy > 24) ahora.add('ArrowDown');
+      }
+    }
+    if (p.y > 475 && p.x > 980) {
+      if (Math.hypot(p.x - 1065, p.y - 570) < 72) { ahora.add('Space'); ahora.add('Enter'); }
+      if (Math.hypot(p.x - 1190, p.y - 570) < 72) { ahora.add('KeyE'); ahora.add('KeyP'); }
+    }
+  }
+  Toque.nueva.clear(); for (const k of ahora) if (!antes.has(k)) Toque.nueva.add(k);
+  Toque.baja.clear(); for (const k of ahora) Toque.baja.add(k);
+}
+function pintaControlesTactiles(c) {
+  if (!TACTIL || !G.escena?.esPartida || G.escena.fin) return;
+  const boton = (x, y, r, s, activo) => {
+    c.globalAlpha = activo ? .72 : .38; c.fillStyle = '#21143b'; c.beginPath(); c.arc(x, y, r, 0, TAU); c.fill();
+    c.globalAlpha = 1; c.lineWidth = 5; c.strokeStyle = '#fff4dc'; c.stroke(); texto(c, s, x, y + 2, 27, '#fff4dc');
+  };
+  const activo = k => Toque.baja.has(k);
+  [['▲', 155, 465, 'ArrowUp'], ['◀', 65, 555, 'ArrowLeft'], ['▼', 155, 645, 'ArrowDown'], ['▶', 245, 555, 'ArrowRight']].forEach(([s,x,y,k]) => boton(x,y,42,s,activo(k)));
+  boton(1065, 570, 56, 'ACCIÓN', activo('Space') || activo('Enter'));
+  boton(1190, 570, 50, 'PODER', activo('KeyE') || activo('KeyP'));
+  zona(12, 88, 100, 54, () => pausar()); caja(c, 12, 88, 100, 54, '#21143b', 22, 3); texto(c, 'PAUSA', 62, 115, 24, '#fff4dc');
+}
 
 // ---------- Partículas ----------
 class Chispas {
@@ -127,6 +163,7 @@ function ajustar() {
 addEventListener('resize', ajustar);
 
 function tic(dt) {
+  actualizaControlesTactiles();
   G.t += dt;
   const T = G.trans;
   if (T) {
@@ -147,6 +184,7 @@ function pintar() {
   c.save(); c.beginPath(); c.rect(0, 0, W, H); c.clip();
   G.zonas = [];
   G.escena?.pinta(c);
+  pintaControlesTactiles(c);
   if (G.pausa) pintaPausa(c);
   if (G.trans) {
     const q = G.trans.t / .32, r = (q < 1 ? 1 - q : q - 1) * 760;

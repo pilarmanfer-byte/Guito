@@ -248,6 +248,6 @@ const Resultado = {
   }
 };
 
-G.cargar(); if (G.jugadores[0].k === G.jugadores[1].k) G.jugadores[1].k = (G.jugadores[0].k + 1) % PERSONAJES.length;
-ajustar(); Idioma.poner('en'); G.escena = Inicio; Inicio.entra();
+G.cargar(); if (TACTIL) G.n = 1; if (G.jugadores[0].k === G.jugadores[1].k) G.jugadores[1].k = (G.jugadores[0].k + 1) % PERSONAJES.length;
+ajustar(); Idioma.poner('en'); G.escena = TACTIL ? Equipo : Inicio; G.escena.entra();
 document.fonts.load('20px "Lilita One"').finally(() => { lienzo.focus(); requestAnimationFrame(cuadro); });
